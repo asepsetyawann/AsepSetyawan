@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Drag & Drop Kata Arab (cek jawaban RTL)</title>
+<style>
+  body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    max-width: 700px;
+    margin: 30px auto;
+    background: #fafafa;
+    padding: 20px;
+    text-align: center;
+  }
+  h1 {
+    margin-bottom: 20px;
+    color: #34495e;
+  }
+  #kata-container, #drop-area {
+    border: 2px dashed #2980b9;
+    min-height: 60px;
+    padding: 15px;
+    margin-bottom: 20px;
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    background: #ecf0f1;
+    direction: rtl;           /* arah tulisan kanan ke kiri */
+    text-align: right;
+    justify-content: flex-start;
+  }
+  .kata {
+    background: #3498db;
+    color: white;
+    padding: 12px 18px;
+    cursor: grab;
+    border-radius: 6px;
+    user-select: none;
+    font-size: 28px;
+    font-weight: bold;
+    direction: rtl;
+    text-align: right;
+  }
+  .kata.dragging {
+    opacity: 0.5;
+  }
+  #feedback {
+    font-weight: bold;
+    font-size: 20px;
+    min-height: 32px;
+    margin-bottom: 20px;
+    color: #333;
+  }
+  button {
+    padding: 10px 20px;
+    font-size: 18px;
+    margin: 0 12px;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    user-select: none;
+  }
+  #hasilBtn {
+    background-color: #27ae60;
+    color: white;
+  }
+  #resetBtn {
+    background-color: #c0392b;
+    color: white;
+  }
+</style>
+</head>
+<body>
+
+<h1>Urutkan Kata Arab dengan Drag & Drop</h1>
+
+<p>Tarik kata-kata di bawah ini ke area bawah untuk mengurutkan dari kanan ke kiri:</p>
+
+<div id="kata-container"></div>
+
+<div id="drop-area" ondragover="allowDrop(event)" ondrop="drop(event)"></div>
+
+<div id="feedback"></div>
+
+<button id="hasilBtn" onclick="cekJawaban()">Hasil</button>
+<button id="resetBtn" onclick="resetGame()">Reset</button>
+
+<script>
+  const kataBenarRTL = ['السوق', 'الى', 'اذهب', 'انا']; // urutan kanan ke kiri
+  const kataContainer = document.getElementById('kata-container');
+  const dropArea = document.getElementById('drop-area');
+  const feedback = document.getElementById('feedback');
+
+  function shuffle(array) {
+    let currentIndex = array.length, randomIndex;
+    while (currentIndex !== 0) {
+      randomIndex = Math.floor(Math.random() * currentIndex);
+      currentIndex--;
+      [array[currentIndex], array[randomIndex]] = [array[randomIndex], array[currentIndex]];
+    }
+    return array;
+  }
+
+  function buatKataElemen(text) {
+    const elem = document.createElement('div');
+    elem.textContent = text;
+    elem.classList.add('kata');
+    elem.setAttribute('draggable', true);
+    elem.id = `kata-${text}`;
+
+    elem.addEventListener('dragstart', dragStart);
+    elem.addEventListener('dragend', dragEnd);
+    return elem;
+  }
+
+  function dragStart(e) {
+    e.dataTransfer.setData('text', e.target.id);
+    setTimeout(() => e.target.classList.add('dragging'), 0);
+  }
+
+  function dragEnd(e) {
+    e.target.classList.remove('dragging');
+  }
+
+  function allowDrop(e) {
+    e.preventDefault();
+  }
+
+  function drop(e) {
+    e.preventDefault();
+    const id = e.dataTransfer.getData('text');
+    const draggedElem = document.getElementById(id);
+
+    if (!dropArea.contains(draggedElem)) {
+      dropArea.appendChild(draggedElem);
+    }
+    if (kataContainer.contains(draggedElem)) {
+      kataContainer.removeChild(draggedElem);
+    }
+  }
+
+  function cekJawaban() {
+    const jawabanElems = dropArea.querySelectorAll('.kata');
+    if (jawabanElems.length !== kataBenarRTL.length) {
+      feedback.style.color = 'red';
+      feedback.textContent = "Jawaban Anda salah.";
+      return;
+    }
+
+    // Karena direction rtl, kata paling kanan di DOM akhir
+    // Jadi kita bandingkan jawaban user dari kanan ke kiri:
+    // yaitu membalik array DOM terlebih dahulu agar indeks 0 = kata paling kanan
+    const jawabanUser = Array.from(jawabanElems).map(el => el.textContent).reverse();
+
+    const benar = jawabanUser.every((kata, i) => kata === kataBenarRTL[i]);
+
+    if (benar) {
+      feedback.style.color = 'green';
+      feedback.textContent = "Jawaban Anda benar.";
+    } else {
+      feedback.style.color = 'red';
+      feedback.textContent = "Jawaban Anda salah.";
+    }
+  }
+
+  function resetGame() {
+    feedback.textContent = '';
+    dropArea.innerHTML = '';
+    kataContainer.innerHTML = '';
+    mulaiGame();
+  }
+
+  function mulaiGame() {
+    const kataAcak = shuffle([...kataBenarRTL]);
+    kataAcak.forEach(kata => {
+      kataContainer.appendChild(buatKataElemen(kata));
+    });
+  }
+
+  window.onload = mulaiGame;
+</script>
+
+</body>
+</html>
