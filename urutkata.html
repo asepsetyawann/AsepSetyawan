@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Urutkan Kata - Aktivitas Interaktif</title>
+  <style>
+    :root{font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;}
+    body{display:flex;flex-direction:column;align-items:center;gap:18px;padding:28px;background:#f5f7fb;color:#111}
+    h1{margin:0;font-size:24px}
+    .board{display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap}
+    .card{width:140px;height:80px;background:white;border-radius:10px;box-shadow:0 6px 18px rgba(17,24,39,0.12);display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:600;cursor:grab;user-select:none}
+    .card.dragging{opacity:0.5;transform:scale(0.98)}
+    .controls{display:flex;gap:8px}
+    button{padding:10px 14px;border-radius:8px;border:none;background:#0b79d0;color:white;font-weight:600;cursor:pointer}
+    button.secondary{background:#6b7280}
+    .feedback{min-height:28px;font-weight:700}
+    .info{font-size:14px;color:#374151}
+    /* make container for drop targets */
+    .slots{display:flex;gap:10px}
+    /* responsive */
+    @media (max-width:520px){.card{width:110px;height:64px;font-size:16px}}
+  </style>
+</head>
+<body>
+  <h1>URUTKAN KATA</h1>
+  <p class="info">Acak kertas-kertas di bawah. Tarik (drag) setiap kertas agar tersusun dari kiri ke kanan menjadi kalimat yang benar, lalu tekan <strong>Hasil</strong>.</p>
+
+  <div id="slots" class="slots board" aria-label="Tempat urutkan kata"></div>
+
+  <div id="pool" class="board" aria-label="Kumpulan kertas"></div>
+
+  <div class="controls">
+    <button id="shuffleBtn">Acak</button>
+    <button id="resetBtn" class="secondary">Reset</button>
+    <button id="checkBtn">Hasil</button>
+  </div>
+
+  <p id="feedback" class="feedback" aria-live="polite"></p>
+
+  <script>
+    // Kata-kata yang akan digunakan (urutan benar di array 'correct')
+    const correct = ['I','am','going','to','the','market'];
+
+    const pool = document.getElementById('pool');
+    const slots = document.getElementById('slots');
+    const feedbackEl = document.getElementById('feedback');
+    const shuffleBtn = document.getElementById('shuffleBtn');
+    const checkBtn = document.getElementById('checkBtn');
+    const resetBtn = document.getElementById('resetBtn');
+
+    // buat slot sebanyak kata (tempat menaruh kartu) - tampil kosong di awal
+    function createSlots(){
+      slots.innerHTML = '';
+      for(let i=0;i<correct.length;i++){
+        const s = document.createElement('div');
+        s.className = 'card slot';
+        s.dataset.slotIndex = i;
+        s.style.background = '#eef2ff';
+        s.style.minWidth = '140px';
+        s.style.minHeight = '80px';
+        s.style.display = 'flex';
+        s.style.alignItems = 'center';
+        s.style.justifyContent = 'center';
+        s.style.opacity = '0.9';
+        s.innerHTML = '';
+        // allow drop
+        s.addEventListener('dragover', ev => ev.preventDefault());
+        s.addEventListener('drop', onDropToSlot);
+        slots.appendChild(s);
+      }
+    }
+
+    // buat kartu (paper)
+    function makeCard(text){
+      const d = document.createElement('div');
+      d.className = 'card';
+      d.draggable = true;
+      d.textContent = text;
+      d.dataset.word = text;
+
+      d.addEventListener('dragstart', e => {
+        e.dataTransfer.setData('text/plain', text);
+        d.classList.add('dragging');
+        // store source id so we can remove later
+        e.dataTransfer.setData('source-id', getElementPath(d));
+      });
+      d.addEventListener('dragend', () => d.classList.remove('dragging'));
+
+      // allow dropping onto other cards in pool to reorder
+      d.addEventListener('dragover', ev => ev.preventDefault());
+      d.addEventListener('drop', onDropToPoolCard);
+
+      return d;
+    }
+
+    // helper to create unique path for element (simple)
+    function getElementPath(el){
+      return (el.id?('#'+el.id):'') + '::' + el.dataset.word + '::' + Math.random().toString(36).slice(2,7);
+    }
+
+    // drop handler when dropping into a slot
+    function onDropToSlot(e){
+      e.preventDefault();
+      const word = e.dataTransfer.getData('text/plain');
+      if(!word) return;
+      // remove card from wherever it came
+      // create new card element for the slot
+      // but better: find existing draggable element with that word in pool or in other slots
+      const existing = findCardByWord(word);
+      if(existing){
+        // if slot already has child, move that child back to pool
+        if(this.firstChild) pool.appendChild(this.firstChild);
+        this.appendChild(existing);
+      }
+      clearFeedback();
+    }
+
+    // drop handler when dropping onto another card in the pool to reorder there
+    function onDropToPoolCard(e){
+      e.preventDefault();
+      const word = e.dataTransfer.getData('text/plain');
+      if(!word) return;
+      const dragged = findCardByWord(word);
+      if(!dragged) return;
+      const target = e.currentTarget;
+      // if same element, do nothing
+      if(dragged===target) return;
+      // place dragged before target
+      pool.insertBefore(dragged, target);
+      clearFeedback();
+    }
+
+    // find card element anywhere by its dataset.word
+    function findCardByWord(word){
+      // search pool and slots
+      const all = document.querySelectorAll('.card');
+      for(const c of all){
+        if(c.dataset.word===word) return c;
+      }
+      return null;
+    }
+
+    // place all words into pool in given order
+    function fillPool(order){
+      pool.innerHTML = '';
+      for(const w of order){
+        const c = makeCard(w);
+        pool.appendChild(c);
+      }
+    }
+
+    // shuffle array (Fisher-Yates)
+    function shuffleArray(a){
+      const arr = a.slice();
+      for(let i=arr.length-1;i>0;i--){
+        const j = Math.floor(Math.random()*(i+1));
+        [arr[i],arr[j]]=[arr[j],arr[i]];
+      }
+      return arr;
+    }
+
+    // check answer when pressing Hasil
+    function checkAnswer(){
+      // read words from left-to-right across slots; if slot empty, consider it as ''
+      const got = [];
+      const slotEls = slots.children;
+      for(const s of slotEls){
+        const child = s.querySelector('.card');
+        got.push(child?child.dataset.word:'');
+      }
+      // if any empty slot, definitely wrong
+      const sentence = got.join('-');
+      const correctSentence = correct.join('-');
+      if(sentence === correctSentence){
+        feedbackEl.textContent = 'Jawaban Anda benar, hebat!';
+        feedbackEl.style.color = '#064e3b';
+      } else {
+        feedbackEl.textContent = 'Jawaban Anda salah, ulangi lagi!';
+        feedbackEl.style.color = '#9b1c1c';
+      }
+    }
+
+    function clearFeedback(){ feedbackEl.textContent = ''; }
+
+    // move all cards back to pool (reset)
+    function resetAll(){
+      // move any cards in slots back to pool
+      const slotEls = Array.from(slots.children);
+      for(const s of slotEls){
+        if(s.firstChild) pool.appendChild(s.firstChild);
+      }
+      clearFeedback();
+      fillPool(correct);
+    }
+
+    // initialize: create slots and fill pool with shuffled words
+    function init(){
+      createSlots();
+      const shuffled = shuffleArray(correct);
+      fillPool(shuffled);
+      // allow dropping cards back to pool container to remove from slots
+      pool.addEventListener('dragover', ev => ev.preventDefault());
+      pool.addEventListener('drop', function(e){
+        e.preventDefault();
+        const word = e.dataTransfer.getData('text/plain');
+        if(!word) return;
+        const existing = findCardByWord(word);
+        if(existing){
+          // append to end of pool
+          pool.appendChild(existing);
+        }
+        clearFeedback();
+      });
+    }
+
+    // wire buttons
+    shuffleBtn.addEventListener('click', ()=>{
+      // move all current cards into pool and shuffle order
+      const currentWords = Array.from(document.querySelectorAll('.card')).map(c=>c.dataset.word);
+      const shuffled = shuffleArray(correct);
+      // create new cards from scratch to avoid weird drag ids
+      fillPool(shuffled);
+      // clear slots
+      const slotEls = Array.from(slots.children);
+      for(const s of slotEls) s.innerHTML = '';
+      clearFeedback();
+    });
+
+    resetBtn.addEventListener('click', ()=>{
+      resetAll();
+    });
+
+    checkBtn.addEventListener('click', ()=>{
+      checkAnswer();
+    });
+
+    // start
+    init();
+  </script>
+</body>
+</html>
